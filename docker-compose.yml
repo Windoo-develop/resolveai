@@ -1,0 +1,68 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: resolveai-app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-test-anthropic-key}
+      MODEL_NAME: ${MODEL_NAME:-claude-3-5-sonnet-20241022}
+      MAX_TOKENS: ${MAX_TOKENS:-2048}
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://resolveai:resolveai@postgres:5432/resolveai}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-123456:telegram-token}
+      TELEGRAM_WEBHOOK_URL: ${TELEGRAM_WEBHOOK_URL:-}
+      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
+      CONFIDENCE_AUTONOMOUS_THRESHOLD: ${CONFIDENCE_AUTONOMOUS_THRESHOLD:-0.85}
+      CONFIDENCE_CONFIRM_THRESHOLD: ${CONFIDENCE_CONFIRM_THRESHOLD:-0.65}
+      MAX_REFUND_AUTONOMOUS: ${MAX_REFUND_AUTONOMOUS:-100.0}
+      SESSION_TTL_SECONDS: ${SESSION_TTL_SECONDS:-86400}
+      API_HOST: ${API_HOST:-0.0.0.0}
+      API_PORT: ${API_PORT:-8000}
+      DEBUG: ${DEBUG:-false}
+      RESOLVEAI_INTERNAL_API_KEY: ${RESOLVEAI_INTERNAL_API_KEY:-}
+      PORT: ${PORT:-8000}
+    ports:
+      - "8000:8000"
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: resolveai-postgres
+    restart: unless-stopped
+    command: >
+      sh -c "
+      (apk add --no-cache postgresql-pgvector || apk add --no-cache postgresql16-pgvector) &&
+      exec docker-entrypoint.sh postgres
+      "
+    environment:
+      POSTGRES_DB: resolveai
+      POSTGRES_USER: resolveai
+      POSTGRES_PASSWORD: resolveai
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U resolveai -d resolveai"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    container_name: resolveai-redis
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - redis_data:/data
+
+volumes:
+  postgres_data:
+  redis_data:
